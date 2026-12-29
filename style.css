@@ -1106,6 +1106,7 @@ option, optgroup { background: var(--card); color: var(--ink); }
   }
   :root[data-phone-frame='true'] .app-shell {
     width: 412px;
+    min-height: 0;
     height: min(820px, calc(100dvh - 24px));
     border-radius: 42px;
     border: 7px solid #16242c;
