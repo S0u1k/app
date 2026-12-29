@@ -49,7 +49,7 @@ npm run build:apk
 # Output: android/build/FuelFlow-Glass.apk
 ```
 
-Download the prebuilt APK from [GitHub Releases](https://github.com/S0u1k/app/releases/latest).
+Download the prebuilt signed APK directly from the hosted app (`/downloads/FuelFlow-Glass.apk`) or from the `public/downloads/` folder in this repository.
 
 ## Data Notice
 
@@ -59,3 +59,4 @@ Built-in regional fuel prices and `/api/fuel-price` are **planning estimates**, 
 
 - Original repository: [S0u1k/petrol-ride-cost-calculator](https://github.com/S0u1k/petrol-ride-cost-calculator)
 - App repository: [S0u1k/app](https://github.com/S0u1k/app)
+- Live app: [fuelflow-glass-app.vercel.app](https://fuelflow-glass-app.vercel.app)
