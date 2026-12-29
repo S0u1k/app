@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light" data-accent="coral" data-glass="frosted">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>FuelFlow — Ride calculator</title>
+  <meta name="description" content="FuelFlow Glass: Android-style glass UI ride cost calculator. Estimate fuel expenses, split trips with friends, compare pump prices, and save rides offline." />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/mark.svg" type="image/svg+xml" />
+  <meta name="theme-color" content="#e8f2f4" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <script>
+    try {
+      const root = document.documentElement;
+      if (localStorage.getItem('fuelflow_theme') === 'dark') root.dataset.theme = 'dark';
+      const accent = localStorage.getItem('fuelflow_accent');
+      if (accent) root.dataset.accent = accent;
+      const glass = JSON.parse(localStorage.getItem('fuelflow_glass') || 'null');
+      if (glass) {
+        if (glass.preset) root.dataset.glass = glass.preset;
+        if (Number.isFinite(glass.blur)) root.style.setProperty('--glass-blur', glass.blur + 'px');
+        if (Number.isFinite(glass.opacity)) root.style.setProperty('--glass-alpha', (glass.opacity / 100).toFixed(2));
+      }
+      if (localStorage.getItem('fuelflow_phone_frame') === 'true') root.dataset.phoneFrame = 'true';
+    } catch {}
+  </script>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="ambient-bg" aria-hidden="true">
+    <span class="ambient-orb orb-1"></span>
+    <span class="ambient-orb orb-2"></span>
+    <span class="ambient-orb orb-3"></span>
+    <span class="ambient-orb orb-4"></span>
+  </div>
+
+  <div class="app-shell" id="appShell">
+    <!-- Decorative Android status bar shown only in desktop Android preview mode -->
+    <div class="android-statusbar" aria-hidden="true">
+      <span class="sb-time" id="sbClock">9:41</span>
+      <span class="sb-camera"></span>
+      <span class="sb-icons">
+        <span class="sb-signal"></span>
+        <span class="sb-wifi"></span>
+        <span class="sb-battery"></span>
+      </span>
+    </div>
+
+    <header class="app-header">
+      <div class="container header-container">
+        <a class="brand" href="#calculator" aria-label="FuelFlow calculator">
+          <span class="brand-mark"><img src="/mark.svg" width="28" height="31" alt="" /></span>
+          <span class="brand-wordmark">FuelFlow</span>
+        </a>
+        <nav class="desktop-nav" aria-label="Main navigation">
+          <a href="#calculator" aria-current="page"><i data-lucide="calculator"></i><span>Ride</span></a>
+          <a href="#history"><i data-lucide="history"></i><span>History</span><span class="nav-badge" id="historyNavBadgeDesktop" hidden>0</span></a>
+          <a href="#trends"><i data-lucide="chart-line"></i><span>Trends</span></a>
+          <a href="#stations"><i data-lucide="fuel"></i><span>Stations</span></a>
+          <a href="#glass"><i data-lucide="sparkles"></i><span>Glass UI</span></a>
+        </nav>
+        <div class="header-actions">
+          <button id="locationBtn" class="location-btn ripple-target" aria-label="Change fuel location" aria-haspopup="dialog">
+            <i data-lucide="map-pin"></i><span id="tickerLocationName">Kolkata</span><i data-lucide="chevron-down"></i>
+          </button>
+          <button class="icon-btn phone-frame-btn ripple-target desktop-only-control" id="phoneFrameToggleBtn" title="Toggle Android app frame" aria-label="Toggle Android app frame" aria-pressed="false">
+            <i data-lucide="smartphone"></i>
+          </button>
+          <button class="icon-btn theme-toggle-btn ripple-target" id="themeToggleBtn" title="Switch theme" aria-label="Switch theme">
+            <i class="sun-icon" data-lucide="sun"></i><i class="moon-icon" data-lucide="moon"></i>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <div class="offline-banner hidden" id="offlineBanner" role="status">
+      <i data-lucide="wifi-off"></i>
+      <span>Offline mode · Calculations and saved rides stay on this device.</span>
+    </div>
+
+    <main class="container app-main">
+      <!-- Calculator Page -->
+      <section class="page" id="calculator" aria-labelledby="calcTitle">
+        <div class="page-heading">
+          <div>
+            <p class="eyebrow">Fuel &amp; trip planner</p>
+            <h1 id="calcTitle">Ride calculator<span class="period">.</span></h1>
+          </div>
+          <div class="segmented journey-type glass-segment" role="group" aria-label="Trip type">
+            <button type="button" class="ripple-target" data-trip="one-way" aria-pressed="true"><i data-lucide="arrow-right"></i>One way</button>
+            <button type="button" class="ripple-target" data-trip="round" aria-pressed="false"><i data-lucide="arrow-left-right"></i>Round trip</button>
+          </div>
+        </div>
+
+        <div class="main-layout">
+          <div class="calculator-section">
+            <section class="glass-card garage-card" aria-labelledby="garageTitle">
+              <div class="card-header">
+                <h2 id="garageTitle">Your vehicle</h2>
+                <button class="text-action primary-text ripple-target" id="addVehicleBtn"><i data-lucide="plus"></i>Add vehicle</button>
+              </div>
+              <div class="vehicle-presets-list" id="vehiclePresetsList" role="group" aria-label="Choose a vehicle"></div>
+            </section>
+
+            <section class="glass-card calc-card" aria-labelledby="detailsTitle">
+              <div class="card-header">
+                <h2 id="detailsTitle">Trip details</h2>
+                <button type="button" class="text-action ripple-target" id="resetFormBtn"><i data-lucide="rotate-ccw"></i>Reset</button>
+              </div>
+              <form id="calcForm" autocomplete="off">
+                <div class="form-grid">
+                  <div class="input-box distance-box">
+                    <label for="distanceInput" id="distanceLabel">Distance</label>
+                    <div class="input-wrapper glass-field">
+                      <i data-lucide="route"></i>
+                      <input type="number" id="distanceInput" step="any" min="0.000001" value="50" placeholder="0" inputmode="decimal" required />
+                      <button type="button" class="unit-toggle ripple-target" id="distanceUnitBadge" title="Switch between kilometers and miles" aria-label="Switch distance units">
+                        <span id="distanceSuffix">km</span><i data-lucide="arrow-left-right"></i>
+                      </button>
+                    </div>
+                    <div class="quick-chips" aria-label="Add distance">
+                      <button type="button" class="chip-btn ripple-target" data-dist="5">+5</button>
+                      <button type="button" class="chip-btn ripple-target" data-dist="15">+15</button>
+                      <button type="button" class="chip-btn ripple-target" data-dist="30">+30</button>
+                      <button type="button" class="chip-btn ripple-target" data-dist="50">+50</button>
+                    </div>
+                  </div>
+
+                  <div class="input-box">
+                    <label for="mileageInput">Mileage</label>
+                    <div class="input-wrapper glass-field">
+                      <i data-lucide="gauge"></i>
+                      <input type="number" id="mileageInput" step="any" min="0.000001" value="45" placeholder="0" inputmode="decimal" required />
+                      <button type="button" class="unit-toggle ripple-target" id="mileageUnitBadge" title="Switch mileage units" aria-label="Switch mileage units">
+                        <span id="mileageSuffix">km/L</span><i data-lucide="arrow-left-right"></i>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="input-box">
+                    <label for="fuelTypeSelect">Fuel type</label>
+                    <div class="input-wrapper select-wrapper glass-field">
+                      <i data-lucide="fuel"></i>
+                      <span id="fuelTypeLabel" aria-hidden="true">Regular petrol</span>
+                      <select id="fuelTypeSelect" class="form-select mobile-touch-select">
+                        <option value="petrol" selected>Regular petrol</option>
+                        <option value="speed">Premium petrol</option>
+                        <option value="diesel">Diesel</option>
+                        <option value="cng">CNG</option>
+                        <option value="ev">EV charging</option>
+                      </select>
+                      <i data-lucide="chevron-down"></i>
+                    </div>
+                  </div>
+
+                  <div class="input-box">
+                    <div class="label-row">
+                      <label for="petrolPriceInput">Fuel price</label>
+                      <button type="button" class="ripple-target" id="aboutPriceBtn" aria-label="About this price" title="About this price"><i data-lucide="info"></i></button>
+                    </div>
+                    <div class="input-wrapper glass-field">
+                      <span class="prefix" id="priceSymbol">₹</span>
+                      <input type="number" id="petrolPriceInput" step="0.01" min="0.01" placeholder="Enter rate" inputmode="decimal" required />
+                      <span class="suffix" id="petrolPriceSuffix">/ L</span>
+                    </div>
+                  </div>
+
+                  <div class="input-box">
+                    <label for="additionalCostInput">Extra costs <span class="optional">(optional)</span></label>
+                    <div class="input-wrapper glass-field">
+                      <span class="prefix" id="addCostSuffix">₹</span>
+                      <input type="number" id="additionalCostInput" step="0.01" min="0" placeholder="0.00" inputmode="decimal" />
+                    </div>
+                  </div>
+
+                  <div class="input-box">
+                    <span class="field-label" id="riderLabel">Riders <span class="optional">(incl. you)</span></span>
+                    <div class="passenger-stepper glass-field" role="group" aria-labelledby="riderLabel">
+                      <button type="button" class="step-btn ripple-target" id="decPassBtn" aria-label="Remove rider"><i data-lucide="minus"></i></button>
+                      <output id="passCountDisplay">1</output>
+                      <button type="button" class="step-btn ripple-target" id="incPassBtn" aria-label="Add rider"><i data-lucide="plus"></i></button>
+                    </div>
+                  </div>
+
+                  <div class="input-box split-mode-selector" id="splitOptions" hidden>
+                    <label for="splitModeSelect">Split the bill</label>
+                    <select id="splitModeSelect" class="glass-field">
+                      <option value="equal">Split equally</option>
+                      <option value="driver_pays">Driver pays fuel, others split extras</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="rate-note">
+                  <span id="priceStatusPill"><i data-lucide="map-pin"></i><span id="priceStatusText"></span></span>
+                  <button type="button" class="text-action primary-text ripple-target" id="saveCustomRateBtn" hidden>Save rate</button>
+                  <button type="button" class="text-action ripple-target" id="openRatesModalBtn"><i data-lucide="settings-2"></i>Manage rates</button>
+                </div>
+              </form>
+            </section>
+          </div>
+
+          <aside class="results-section glass-card" aria-label="Ride estimate">
+            <div class="result-hero-card">
+              <img id="tripScene" src="/coast-scooter.webp" fetchpriority="high" alt="" width="1248" height="832" />
+              <div class="estimate-copy">
+                <h2>Estimated total</h2>
+                <div class="main-price-display" aria-live="polite" aria-atomic="true">
+                  <span id="heroCurrency">₹</span><span id="heroTotalCost">0.00</span>
+                </div>
+                <div id="heroCostPerKm"></div>
+              </div>
+            </div>
+
+            <div class="breakdown-card" id="breakdown">
+              <div class="card-header">
+                <h2>Cost breakdown</h2>
+                <span class="distance-tag"><i data-lucide="route"></i><span id="summaryDistance">50 km</span></span>
+              </div>
+              <dl class="metrics-grid">
+                <div><dt><i data-lucide="droplet"></i>Fuel needed</dt><dd id="metricFuelLiters">—</dd></div>
+                <div><dt><i data-lucide="fuel"></i>Fuel cost</dt><dd id="metricFuelCost">—</dd></div>
+                <div><dt><i data-lucide="ticket"></i>Extra costs</dt><dd id="metricExtraCost">—</dd></div>
+                <div class="split-hero-banner" id="splitHeroBanner" hidden>
+                  <dt><i data-lucide="users-round"></i><span id="splitPeopleText">Per rider</span></dt>
+                  <dd id="heroPerPersonCost"></dd>
+                </div>
+              </dl>
+              <div class="expense-bar-container">
+                <div class="progress-track"><div id="fuelBarFill"></div><div id="extraBarFill"></div></div>
+                <div class="bar-labels">
+                  <span>Fuel <strong id="fuelPercent">0</strong>%</span>
+                  <span>Extras <strong id="extraPercent">0</strong>%</span>
+                </div>
+              </div>
+              <div class="ticket-rule" aria-hidden="true"></div>
+              <div class="form-actions">
+                <button type="button" class="btn btn-primary ripple-target" id="saveRideBtn"><i data-lucide="bookmark"></i>Save ride</button>
+                <button type="button" class="btn btn-secondary ripple-target" id="openShareModalBtn"><i data-lucide="share-2"></i>Share</button>
+              </div>
+            </div>
+          </aside>
+        </div>
+
+        <div class="mobile-sticky-bar glass-pill-bar">
+          <button type="button" class="sticky-cost-info ripple-target" id="jumpToTotal" aria-label="Show cost breakdown">
+            <span>Estimated total <i data-lucide="chevron-right"></i></span>
+            <strong id="stickyTotalCost">₹0.00</strong>
+          </button>
+          <button type="button" class="btn btn-primary ripple-target" id="stickySaveBtn"><i data-lucide="bookmark"></i>Save</button>
+        </div>
+      </section>
+
+      <!-- History Page -->
+      <section class="page history-card" id="history" aria-labelledby="historyTitle" hidden>
+        <div class="page-heading">
+          <div>
+            <p class="eyebrow">Saved on device</p>
+            <h1 id="historyTitle">Ride history<span class="period">.</span></h1>
+          </div>
+          <div class="history-actions">
+            <button class="text-action danger ripple-target" id="clearHistoryBtn"><i data-lucide="trash-2"></i>Clear all</button>
+            <button class="btn btn-secondary ripple-target" id="exportHistoryBtn"><i data-lucide="download"></i>Export CSV</button>
+          </div>
+        </div>
+
+        <div class="lifetime-stats-grid">
+          <div class="stat-box glass-card">
+            <span class="stat-num" id="statTotalRides">0</span>
+            <span class="stat-lbl">Saved rides</span>
+          </div>
+          <div class="stat-box glass-card">
+            <span class="stat-num" id="statTotalDistance">0 km</span>
+            <span class="stat-lbl">Distance</span>
+          </div>
+          <div class="stat-box glass-card">
+            <span class="stat-num" id="statTotalSpent">₹0</span>
+            <span class="stat-lbl">Total spent</span>
+          </div>
+        </div>
+
+        <div class="glass-card history-list-card">
+          <div class="history-toolbar">
+            <div class="input-wrapper glass-field search-field">
+              <i data-lucide="search"></i>
+              <input type="search" id="historySearchInput" placeholder="Search vehicle or city…" aria-label="Search rides" />
+            </div>
+            <div class="filter-chips" id="historyFilterChips" role="group" aria-label="Filter by fuel type">
+              <button type="button" class="filter-chip ripple-target" data-fuel-filter="all" aria-pressed="true">All</button>
+              <button type="button" class="filter-chip ripple-target" data-fuel-filter="petrol" aria-pressed="false">Petrol</button>
+              <button type="button" class="filter-chip ripple-target" data-fuel-filter="speed" aria-pressed="false">Premium</button>
+              <button type="button" class="filter-chip ripple-target" data-fuel-filter="diesel" aria-pressed="false">Diesel</button>
+              <button type="button" class="filter-chip ripple-target" data-fuel-filter="cng" aria-pressed="false">CNG</button>
+              <button type="button" class="filter-chip ripple-target" data-fuel-filter="ev" aria-pressed="false">EV</button>
+            </div>
+          </div>
+
+          <div class="table-responsive">
+            <table class="history-table">
+              <thead>
+                <tr>
+                  <th>Date &amp; Vehicle</th>
+                  <th>Distance</th>
+                  <th>Mileage</th>
+                  <th>Rate</th>
+                  <th>Total Cost</th>
+                  <th>Split</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="historyTableBody">
+                <tr class="empty-row"><td colspan="7">No saved rides yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Trends Page -->
+      <section class="page price-history-card" id="trends" aria-labelledby="trendsTitle" hidden>
+        <div class="page-heading">
+          <div>
+            <p class="eyebrow">Spending &amp; rates</p>
+            <h1 id="trendsTitle">Trends<span class="period">.</span></h1>
+          </div>
+          <div class="segmented chart-view-tabs glass-segment" role="group" aria-label="Choose data">
+            <button type="button" class="ripple-target" aria-pressed="true" id="chartViewPriceBtn"><i data-lucide="fuel"></i>Fuel prices</button>
+            <button type="button" class="ripple-target" aria-pressed="false" id="chartViewRidesBtn"><i data-lucide="wallet"></i>Ride costs</button>
+          </div>
+        </div>
+
+        <div class="glass-card trends-panel">
+          <div class="card-header">
+            <div>
+              <h2 id="chartTitle">Fuel price history</h2>
+              <p class="subtitle" id="historyLocationSub"></p>
+            </div>
+            <div class="segmented timeframe-tabs glass-segment" id="timeframeTabs" role="group" aria-label="Time period">
+              <button class="tab-btn ripple-target" aria-pressed="true" data-days="7">7D</button>
+              <button class="tab-btn ripple-target" aria-pressed="false" data-days="30">30D</button>
+              <button class="tab-btn ripple-target" aria-pressed="false" data-days="90">90D</button>
+            </div>
+          </div>
+          <div class="price-trend-banner" id="priceTrendBanner">
+            <strong class="trend-badge" id="trendBadge"></strong>
+            <span id="trendDesc"></span>
+          </div>
+          <div class="trend-summary-row" id="trendStatsRow" hidden>
+            <div class="mini-stat glass-inset"><small>Low</small><strong id="trendStatLow">—</strong></div>
+            <div class="mini-stat glass-inset"><small>Average</small><strong id="trendStatAvg">—</strong></div>
+            <div class="mini-stat glass-inset"><small>High</small><strong id="trendStatHigh">—</strong></div>
+          </div>
+          <div class="chart-wrapper"><canvas id="priceTrendChart" role="img" aria-label="Fuel prices and trip spending"></canvas></div>
+          <div id="emptyTrend" class="empty-state" hidden>
+            <i data-lucide="chart-line"></i>
+            <h3 id="emptyTrendTitle"></h3>
+            <p id="emptyTrendHint"></p>
+            <a href="#calculator" class="text-action primary-text ripple-target">Ride calculator <i data-lucide="arrow-right"></i></a>
+          </div>
+        </div>
+      </section>
+
+      <!-- Stations Page -->
+      <section class="page nearby-stations-card" id="stations" aria-labelledby="stationTitle" hidden>
+        <div class="page-heading">
+          <div>
+            <p class="eyebrow">Nearby &amp; compare</p>
+            <h1 id="stationTitle">Fuel stations<span class="period">.</span></h1>
+          </div>
+          <button class="btn btn-secondary ripple-target" id="refreshStationsBtn"><i data-lucide="map-pin"></i>Change location</button>
+        </div>
+
+        <div class="station-layout">
+          <div class="glass-card">
+            <h2 id="stationHeading">Find a station</h2>
+            <p class="subtitle">Search Google Maps for a nearby station. Confirm prices and availability at the pump.</p>
+            <div class="stations-list" id="stationsList"></div>
+            <p class="subtitle" id="stationOffline" hidden>Maps requires an internet connection.</p>
+          </div>
+
+          <div class="glass-card">
+            <h2>Compare pump prices</h2>
+            <p class="subtitle" id="stationRateHint"></p>
+            <form id="stationForm">
+              <div class="input-box">
+                <label for="pumpName">Station name</label>
+                <input id="pumpName" class="glass-field" maxlength="65" required placeholder="Name or address" />
+              </div>
+              <div class="input-box">
+                <label for="pumpPrice" id="pumpPriceLabel">Price</label>
+                <input type="number" id="pumpPrice" class="glass-field" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00" required />
+              </div>
+              <button class="btn btn-primary ripple-target" type="submit"><i data-lucide="plus"></i>Record price</button>
+            </form>
+            <div id="stationRates"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Glass Studio & App Settings Page -->
+      <section class="page glass-studio-page" id="glass" aria-labelledby="glassTitle" hidden>
+        <div class="page-heading">
+          <div>
+            <p class="eyebrow">Customize your app</p>
+            <h1 id="glassTitle">Glass studio<span class="period">.</span></h1>
+          </div>
+          <button type="button" class="btn btn-secondary ripple-target" id="resetGlassBtn"><i data-lucide="rotate-ccw"></i>Default look</button>
+        </div>
+
+        <div class="studio-grid">
+          <section class="glass-card studio-preview-card" aria-label="Live glass filter preview">
+            <div class="glass-preview-stage">
+              <span class="preview-orb po-1"></span>
+              <span class="preview-orb po-2"></span>
+              <span class="preview-orb po-3"></span>
+              <div class="preview-sample-card">
+                <div class="preview-chip"><i data-lucide="sparkles"></i>Live Glass Filter</div>
+                <h3>Frosted Android Surface</h3>
+                <p>Adjust blur strength, glass tint, theme, and accent color in real time across the entire app.</p>
+                <div class="preview-metrics">
+                  <span>Blur <strong id="previewBlurReadout">22px</strong></span>
+                  <span>Tint <strong id="previewTintReadout">68%</strong></span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="glass-card studio-controls-card" aria-labelledby="filterControlsTitle">
+            <h2 id="filterControlsTitle">Glass filter</h2>
+            <p class="subtitle">Dial in the exact frosted glass feel you want.</p>
+
+            <div class="setting-block">
+              <span class="field-label">Preset</span>
+              <div class="segmented glass-segment preset-segment" role="group" aria-label="Glass preset">
+                <button type="button" class="ripple-target" data-glass-preset="crystal" aria-pressed="false">Crystal</button>
+                <button type="button" class="ripple-target" data-glass-preset="frosted" aria-pressed="true">Frosted</button>
+                <button type="button" class="ripple-target" data-glass-preset="ultra" aria-pressed="false">Ultra</button>
+              </div>
+            </div>
+
+            <div class="setting-block">
+              <div class="label-row spread">
+                <label for="glassBlurSlider">Backdrop blur</label>
+                <output id="glassBlurValue">22px</output>
+              </div>
+              <input type="range" id="glassBlurSlider" class="android-slider" min="0" max="36" step="1" value="22" />
+            </div>
+
+            <div class="setting-block">
+              <div class="label-row spread">
+                <label for="glassOpacitySlider">Surface opacity</label>
+                <output id="glassOpacityValue">68%</output>
+              </div>
+              <input type="range" id="glassOpacitySlider" class="android-slider" min="32" max="92" step="1" value="68" />
+            </div>
+
+            <div class="setting-block">
+              <span class="field-label">Appearance</span>
+              <div class="segmented glass-segment" role="group" aria-label="Color theme">
+                <button type="button" class="ripple-target" data-theme-choice="light" aria-pressed="true"><i data-lucide="sun"></i>Light glass</button>
+                <button type="button" class="ripple-target" data-theme-choice="dark" aria-pressed="false"><i data-lucide="moon"></i>Dark glass</button>
+              </div>
+            </div>
+
+            <div class="setting-block">
+              <span class="field-label">Accent color</span>
+              <div class="accent-swatches" role="group" aria-label="Accent palette">
+                <button type="button" class="swatch-btn ripple-target" data-accent-choice="coral" aria-pressed="true" aria-label="Coral orange"><span style="--swatch:#f45a22"></span>Coral</button>
+                <button type="button" class="swatch-btn ripple-target" data-accent-choice="teal" aria-pressed="false" aria-label="Ocean teal"><span style="--swatch:#138a7e"></span>Teal</button>
+                <button type="button" class="swatch-btn ripple-target" data-accent-choice="emerald" aria-pressed="false" aria-label="Emerald green"><span style="--swatch:#1b8a5a"></span>Emerald</button>
+                <button type="button" class="swatch-btn ripple-target" data-accent-choice="ocean" aria-pressed="false" aria-label="Sky blue"><span style="--swatch:#1d74b8"></span>Ocean</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="glass-card studio-app-card" aria-labelledby="appOptionsTitle">
+            <h2 id="appOptionsTitle">Android app &amp; data</h2>
+            <p class="subtitle">Install as an Android app, manage units, or back up your saved rides.</p>
+
+            <div class="app-install-banner glass-inset">
+              <img src="/icon-192.png" width="48" height="48" alt="FuelFlow app icon" class="install-icon" />
+              <div>
+                <strong>FuelFlow Glass App</strong>
+                <small id="installStatusText">Works offline · Fast standalone Android experience</small>
+              </div>
+            </div>
+
+            <div class="studio-actions-grid">
+              <button type="button" class="btn btn-primary ripple-target" id="installPwaBtn">
+                <i data-lucide="download"></i>Install app
+              </button>
+              <a class="btn btn-secondary ripple-target" id="downloadApkLink" href="https://github.com/S0u1k/app/releases/latest" target="_blank" rel="noopener noreferrer">
+                <i data-lucide="smartphone"></i>Get APK
+              </a>
+            </div>
+
+            <div class="setting-row-list">
+              <div class="setting-row">
+                <div>
+                  <strong>Distance units</strong>
+                  <small>Switch between km/L and miles/MPG</small>
+                </div>
+                <button type="button" class="pill-toggle ripple-target" id="studioUnitToggleBtn">km</button>
+              </div>
+              <div class="setting-row">
+                <div>
+                  <strong>Touch haptics</strong>
+                  <small>Subtle vibration on supported Android phones</small>
+                </div>
+                <button type="button" class="switch-btn ripple-target" id="hapticsToggleBtn" role="switch" aria-checked="true" aria-label="Toggle touch haptics"><span></span></button>
+              </div>
+              <div class="setting-row desktop-only-control">
+                <div>
+                  <strong>Android phone frame</strong>
+                  <small>Preview full phone shell on desktop screens</small>
+                </div>
+                <button type="button" class="switch-btn ripple-target" id="studioFrameToggleBtn" role="switch" aria-checked="false" aria-label="Toggle Android phone frame"><span></span></button>
+              </div>
+            </div>
+
+            <div class="backup-actions">
+              <button type="button" class="btn btn-secondary ripple-target" id="exportJsonBtn"><i data-lucide="download"></i>Backup JSON</button>
+              <button type="button" class="btn btn-secondary ripple-target" id="importJsonBtn"><i data-lucide="upload"></i>Restore JSON</button>
+              <input type="file" id="importJsonInput" accept="application/json,.json" hidden />
+            </div>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <!-- Android Floating Glass Bottom Navigation Dock -->
+    <nav class="bottom-nav" aria-label="Mobile navigation">
+      <a href="#calculator" class="ripple-target" aria-current="page">
+        <span class="nav-pill"><i data-lucide="calculator"></i></span>
+        <span class="nav-label">Ride</span>
+      </a>
+      <a href="#history" class="ripple-target">
+        <span class="nav-pill"><i data-lucide="history"></i><span class="nav-badge" id="historyNavBadge" hidden>0</span></span>
+        <span class="nav-label">History</span>
+      </a>
+      <a href="#trends" class="ripple-target">
+        <span class="nav-pill"><i data-lucide="chart-line"></i></span>
+        <span class="nav-label">Trends</span>
+      </a>
+      <a href="#stations" class="ripple-target">
+        <span class="nav-pill"><i data-lucide="fuel"></i></span>
+        <span class="nav-label">Pumps</span>
+      </a>
+      <a href="#glass" class="ripple-target">
+        <span class="nav-pill"><i data-lucide="sparkles"></i></span>
+        <span class="nav-label">Glass</span>
+      </a>
+    </nav>
+
+    <div class="android-gesture-bar" aria-hidden="true"><span></span></div>
+  </div>
+
+  <!-- Glass Bottom Sheet Dialogs -->
+  <dialog id="locationModal" class="modal-card">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="modal-header"><h3>Fuel location</h3><button class="close-modal-btn ripple-target" aria-label="Close" id="closeLocationBtn">&times;</button></div>
+    <p id="detectedLocationText" class="modal-subtitle"></p>
+    <div class="location-options">
+      <button type="button" class="btn btn-secondary ripple-target" id="gpsLocateBtn"><i data-lucide="locate-fixed"></i>Use GPS</button>
+      <button type="button" class="btn btn-secondary ripple-target" id="ipLocateBtn">Estimate via IP</button>
+    </div>
+    <form id="locationForm">
+      <div class="input-box"><label for="countryCitySelect">Choose region</label>
+        <select id="countryCitySelect" class="form-select mobile-touch-select glass-field">
+          <optgroup label="West Bengal &amp; East India">
+            <option value="KOLKATA" selected>Kolkata</option>
+            <option value="HOWRAH">Howrah</option>
+            <option value="SILIGURI">Siliguri</option>
+            <option value="DURGAPUR">Durgapur</option>
+            <option value="ASANSOL">Asansol</option>
+            <option value="BHUBANESWAR">Bhubaneswar</option>
+            <option value="PATNA">Patna</option>
+            <option value="RANCHI">Ranchi</option>
+            <option value="GUWAHATI">Guwahati</option>
+          </optgroup>
+          <optgroup label="North &amp; Central India">
+            <option value="DELHI">Delhi NCR</option>
+            <option value="NOIDA">Noida</option>
+            <option value="GURGAON">Gurgaon</option>
+            <option value="CHANDIGARH">Chandigarh</option>
+            <option value="JAIPUR">Jaipur</option>
+            <option value="LUCKNOW">Lucknow</option>
+            <option value="KANPUR">Kanpur</option>
+          </optgroup>
+          <optgroup label="West &amp; South India">
+            <option value="MUMBAI">Mumbai</option>
+            <option value="PUNE">Pune</option>
+            <option value="THANE">Thane</option>
+            <option value="BANGALORE">Bengaluru</option>
+            <option value="CHENNAI">Chennai</option>
+            <option value="HYDERABAD">Hyderabad</option>
+            <option value="AHMEDABAD">Ahmedabad</option>
+            <option value="SURAT">Surat</option>
+            <option value="KOCHI">Kochi</option>
+          </optgroup>
+          <optgroup label="International">
+            <option value="USA_AVG">USA National Avg</option>
+            <option value="USA_CA">California</option>
+            <option value="USA_NY">New York</option>
+            <option value="UK_AVG">London / UK</option>
+            <option value="EU_GERMANY">Germany</option>
+            <option value="EU_FRANCE">France</option>
+            <option value="UAE_DUBAI">Dubai</option>
+          </optgroup>
+        </select>
+      </div>
+      <div class="input-box"><label for="customLocationInput">Or enter a city or Indian PIN</label>
+        <input type="search" id="customLocationInput" class="glass-field" maxlength="85" placeholder="e.g. Howrah or 700001" />
+      </div>
+      <div class="input-box"><label for="currencySelect">Currency</label>
+        <select id="currencySelect" class="form-select mobile-touch-select glass-field">
+          <option value="INR" selected>₹ (INR)</option>
+          <option value="USD">$ (USD)</option>
+          <option value="EUR">€ (EUR)</option>
+          <option value="GBP">£ (GBP)</option>
+          <option value="AED">AED</option>
+        </select>
+      </div>
+      <p id="locationFeedback" class="subtitle" role="status"></p>
+      <button type="submit" class="btn btn-primary ripple-target" id="fetchLocationBtn">Apply location<i data-lucide="arrow-right"></i></button>
+    </form>
+  </dialog>
+
+  <dialog class="modal-card" id="fuelRatesModal">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="modal-header">
+      <h3>Saved fuel rates</h3>
+      <button aria-label="Close" class="close-modal-btn ripple-target" id="closeRatesModalBtn">&times;</button>
+    </div>
+    <p class="modal-subtitle" id="ratesModalLocation">Location: Kolkata, West Bengal</p>
+    <form id="fuelRatesForm">
+      <div class="input-box">
+        <label for="ratePetrol">Petrol (Regular)</label>
+        <div class="input-wrapper glass-field"><input type="number" id="ratePetrol" step="0.01" min="0.01" /><span class="suffix" id="ratePetrolSuffix">₹/L</span></div>
+      </div>
+      <div class="input-box">
+        <label for="rateSpeed">Premium / Speed Petrol</label>
+        <div class="input-wrapper glass-field"><input type="number" id="rateSpeed" step="0.01" min="0.01" /><span class="suffix" id="rateSpeedSuffix">₹/L</span></div>
+      </div>
+      <div class="input-box">
+        <label for="rateDiesel">Diesel</label>
+        <div class="input-wrapper glass-field"><input type="number" id="rateDiesel" step="0.01" min="0.01" /><span class="suffix" id="rateDieselSuffix">₹/L</span></div>
+      </div>
+      <div class="input-box">
+        <label for="rateCng">CNG</label>
+        <div class="input-wrapper glass-field"><input type="number" id="rateCng" step="0.01" min="0.01" /><span class="suffix" id="rateCngSuffix">₹/kg</span></div>
+      </div>
+      <div class="input-box">
+        <label for="rateEv">EV Charging</label>
+        <div class="input-wrapper glass-field"><input type="number" id="rateEv" step="0.01" min="0.01" /><span class="suffix" id="rateEvSuffix">₹/kWh</span></div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary touch-btn ripple-target" id="resetDefaultRatesBtn">Clear overrides</button>
+        <button type="submit" class="btn btn-primary touch-btn ripple-target">Save rates</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="modal-card" id="editRideModal">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="modal-header">
+      <h3>Edit ride</h3>
+      <button aria-label="Close" class="close-modal-btn ripple-target" id="closeEditRideModalBtn">&times;</button>
+    </div>
+    <form id="editRideForm">
+      <div class="input-box">
+        <label for="editVehicleName">Vehicle name</label>
+        <input type="text" id="editVehicleName" class="glass-field" maxlength="45" required />
+      </div>
+      <div class="input-box">
+        <label for="editDistance">Total distance (km)</label>
+        <input type="number" id="editDistance" class="glass-field" step="any" min="0.000001" required />
+      </div>
+      <div class="input-box">
+        <label for="editMileage">Vehicle Mileage (km/L)</label>
+        <input type="number" id="editMileage" class="glass-field" step="any" min="0.000001" required />
+      </div>
+      <div class="input-box">
+        <label for="editPrice">Fuel Price Rate</label>
+        <input type="number" id="editPrice" class="glass-field" step="0.01" min="0.01" required />
+      </div>
+      <div class="input-box">
+        <label for="editExtraCost">Tolls &amp; Extra Expenses</label>
+        <input type="number" id="editExtraCost" class="glass-field" step="0.01" min="0" value="0" />
+      </div>
+      <div class="input-box">
+        <label for="editPassengers">Riders (including you)</label>
+        <input type="number" id="editPassengers" class="glass-field" min="1" max="20" value="1" required />
+      </div>
+      <div class="edit-summary-box glass-inset">
+        <div class="edit-sum-row"><span>Updated total</span><strong class="edit-total-highlight" id="editPreviewTotal">₹0.00</strong></div>
+        <div class="edit-sum-row" id="editPreviewSplitRow"><span id="editSplitLabel">Per rider:</span><strong id="editPreviewPerPerson">₹0.00</strong></div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary touch-btn ripple-target" id="cancelEditRideBtn">Cancel</button>
+        <button type="submit" class="btn btn-primary touch-btn ripple-target">Update ride</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="modal-card" id="addVehicleModal">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="modal-header">
+      <h3>Add a vehicle</h3>
+      <button aria-label="Close" class="close-modal-btn ripple-target" id="closeVehicleModalBtn">&times;</button>
+    </div>
+    <form id="vehicleForm">
+      <div class="input-box">
+        <label for="vName">Vehicle name</label>
+        <input type="text" id="vName" class="glass-field" maxlength="45" placeholder="e.g. Royal Enfield / Scooter" required />
+      </div>
+      <div class="input-box">
+        <label for="vType">Type</label>
+        <select id="vType" class="form-select mobile-touch-select glass-field">
+          <option value="Bike / Scooter">Bike / Scooter</option>
+          <option value="Car / Sedan">Car / Sedan</option>
+          <option value="SUV / Heavy">SUV / Heavy</option>
+          <option value="EV Vehicle">Electric car</option>
+          <option value="CNG Car">CNG car</option>
+        </select>
+      </div>
+      <div class="input-box">
+        <label for="vMileage">Efficiency (km/L)</label>
+        <input type="number" id="vMileage" class="glass-field" step="any" min="0.000001" placeholder="e.g. 40" inputmode="decimal" required />
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary touch-btn ripple-target" id="cancelVehicleBtn">Cancel</button>
+        <button type="submit" class="btn btn-primary touch-btn ripple-target">Save vehicle</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="modal-card" id="aboutPriceModal">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="modal-header">
+      <h3>About this price</h3>
+      <button aria-label="Close" class="close-modal-btn ripple-target" id="closeAboutModalBtn">&times;</button>
+    </div>
+    <div class="about-modal-body">
+      <div class="info-row"><span>Price source</span><strong id="modalSource">—</strong></div>
+      <div class="info-row"><span>Location</span><strong id="modalLocation">Kolkata, West Bengal</strong></div>
+      <div class="info-row"><span>Fuel</span><strong id="modalFuelVariant">Petrol (Regular)</strong></div>
+      <div class="info-row"><span>Source date</span><strong id="modalTimestamp">—</strong></div>
+      <div class="info-row"><span>Rate</span><strong id="modalDataStatus">—</strong></div>
+      <hr class="receipt-divider" />
+      <p class="about-disclaimer">
+        Reference prices are planning estimates from the built-in September 2026 table, not live pump quotes. Check your station or enter your own rate. Saved rates stay on this device.
+      </p>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-primary touch-btn ripple-target" id="closeAboutModalDoneBtn">Got it</button>
+    </div>
+  </dialog>
+
+  <dialog class="modal-card" id="shareModal">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="modal-header">
+      <h3>Share receipt</h3>
+      <button aria-label="Close" class="close-modal-btn ripple-target" id="closeShareModalBtn">&times;</button>
+    </div>
+
+    <div class="receipt-paper glass-inset" id="receiptPaper">
+      <div class="receipt-header">
+        <h4>FuelFlow · Ride receipt</h4>
+        <span class="receipt-date" id="receiptDate">Today</span>
+      </div>
+      <hr class="receipt-divider" />
+      <div class="receipt-row"><span>Vehicle</span><strong id="rVehicle">—</strong></div>
+      <div class="receipt-row"><span>Location</span><strong id="rLoc">—</strong></div>
+      <div class="receipt-row"><span id="receiptRoute">Distance:</span><strong id="rDist">0 km</strong></div>
+      <div class="receipt-row"><span>Efficiency</span><strong id="rMileage">0 km/L</strong></div>
+      <div class="receipt-row"><span id="receiptFuel">Fuel rate:</span><strong id="rRate">—</strong></div>
+      <div class="receipt-row"><span>Fuel needed</span><strong id="rLiters">0 L</strong></div>
+      <div class="receipt-row"><span>Fuel cost</span><strong id="rFuelCost">—</strong></div>
+      <div class="receipt-row"><span>Extra costs</span><strong id="rExtra">₹0</strong></div>
+      <hr class="receipt-divider" />
+      <div class="receipt-row total-row"><span>Ride total</span><strong id="rTotal">₹0.00</strong></div>
+      <div class="receipt-row highlight-row" id="rSplitRow"><span id="receiptSplit">Per rider</span><strong id="rPerPerson">₹0.00</strong></div>
+    </div>
+
+    <div class="modal-actions share-actions">
+      <button type="button" class="btn btn-secondary touch-btn ripple-target" id="copyReceiptTextBtn"><i data-lucide="copy"></i>Copy</button>
+      <button type="button" class="btn btn-secondary touch-btn ripple-target" id="nativeShareBtn" hidden><i data-lucide="share-2"></i>Share</button>
+      <button type="button" class="btn btn-whatsapp touch-btn ripple-target" id="shareWhatsappBtn"><i data-lucide="message-circle"></i>WhatsApp</button>
+    </div>
+  </dialog>
+
+  <div class="toast-container" id="toastContainer" role="status" aria-live="polite"></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

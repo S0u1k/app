@@ -1,0 +1,22 @@
+{
+  "name": "fuelflow-glass-app",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test",
+    "build:apk": "bash android/build-apk.sh"
+  },
+  "devDependencies": {
+    "vite": "^5.2.0"
+  },
+  "dependencies": {
+    "@fontsource-variable/plus-jakarta-sans": "^6.0.1",
+    "canvas-confetti": "^1.9.2",
+    "chart.js": "^4.6.4",
+    "lucide": "^1.96.0"
+  }
+}

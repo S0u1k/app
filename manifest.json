@@ -1,0 +1,43 @@
+{
+  "id": "/",
+  "name": "FuelFlow Glass — Ride Cost Calculator",
+  "short_name": "FuelFlow",
+  "description": "Android-style glass UI ride cost calculator. Estimate fuel, split trips, compare pump rates, and track rides offline.",
+  "start_url": "/#calculator",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#e8f2f4",
+  "theme_color": "#e8f2f4",
+  "categories": ["utilities", "travel", "finance"],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ],
+  "shortcuts": [
+    {
+      "name": "New Ride",
+      "short_name": "Ride",
+      "url": "/#calculator",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Ride History",
+      "short_name": "History",
+      "url": "/#history",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Fuel Trends",
+      "short_name": "Trends",
+      "url": "/#trends",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Fuel Stations",
+      "short_name": "Pumps",
+      "url": "/#stations",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}
