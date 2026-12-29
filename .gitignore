@@ -2,5 +2,12 @@ node_modules
 dist
 .vercel
 .env
+.dart_tool
+.flutter-plugins
+.flutter-plugins-dependencies
+build
+android/.gradle
 android/build
+android/app/build
+android/local.properties
 android/debug.keystore

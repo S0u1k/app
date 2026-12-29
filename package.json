@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "node --test",
-    "build:apk": "bash android/build-apk.sh"
+    "build:apk": "flutter build apk --release --target-platform android-arm64"
   },
   "devDependencies": {
     "vite": "^5.2.0"
