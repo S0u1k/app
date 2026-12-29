@@ -54,6 +54,7 @@ function setupRipples() {
   document.addEventListener('pointerdown', event => {
     const target = event.target.closest('.ripple-target');
     if (!target || target.disabled || target.getAttribute('aria-disabled') === 'true') return;
+    if (target.type === 'submit' || target.closest('dialog')) return;
     const rect = target.getBoundingClientRect();
     const size = Math.max(rect.width, rect.height);
     const wave = document.createElement('span');

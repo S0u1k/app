@@ -51,9 +51,9 @@ function renderGarage() {
   const titles = { v1: 'Scooter', v2: 'Sedan', v3: 'SUV' };
   ui.vehiclePresetsList.replaceChildren();
   for (const vehicle of state.garage) {
-    const button = node('div', 'vehicle ripple-target');
-    button.setAttribute('role', 'button');
-    button.tabIndex = 0;
+    const slot = node('div', 'vehicle-slot');
+    const button = node('button', 'vehicle ripple-target');
+    button.type = 'button';
     const kind = vehicleKind(vehicle);
     button.dataset.kind = kind;
     const image = node('img');
@@ -66,14 +66,16 @@ function renderGarage() {
     const spec = units({ ...state, fuelType: vehicleFuel(vehicle) });
     const label = defaults.some(item => item.id === vehicle.id && item.name === vehicle.name) ? titles[vehicle.id] : vehicle.name;
     button.append(marker, image, node('strong', '', label), node('small', '', `${number(vehicle.mileage * spec.mileageFactor)} ${spec.mileage}`));
+    button.setAttribute('aria-pressed', String(vehicle === state.vehicle));
+    button.onclick = () => selectVehicle(vehicle);
+    slot.append(button);
     if (!isDefaultVehicle(vehicle) && state.garage.length > 1) {
       const del = node('button', 'vehicle-remove');
       del.type = 'button';
       del.title = `Remove ${vehicle.name}`;
       del.setAttribute('aria-label', `Remove ${vehicle.name}`);
       del.append(icon('X'));
-      del.onclick = event => {
-        event.stopPropagation();
+      del.onclick = () => {
         const previous = [...state.garage];
         const next = state.garage.filter(v => v !== vehicle);
         if (!store('garage', next)) return;
@@ -88,17 +90,9 @@ function renderGarage() {
           }
         });
       };
-      button.append(del);
+      slot.append(del);
     }
-    button.setAttribute('aria-pressed', String(vehicle === state.vehicle));
-    button.onclick = () => selectVehicle(vehicle);
-    button.onkeydown = event => {
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault();
-        selectVehicle(vehicle);
-      }
-    };
-    ui.vehiclePresetsList.append(button);
+    ui.vehiclePresetsList.append(slot);
   }
 }
 
@@ -108,7 +102,8 @@ function selectVehicle(vehicle) {
   const fuel = vehicleFuel(vehicle);
   const changeFuel = fuel !== 'petrol' || ['ev', 'cng'].includes(state.fuelType);
   if (changeFuel) state.fuelType = fuel;
-  for (const [index, button] of Array.from(ui.vehiclePresetsList.children).entries()) {
+  const buttons = ui.vehiclePresetsList.querySelectorAll('.vehicle');
+  for (const [index, button] of Array.from(buttons).entries()) {
     button.setAttribute('aria-pressed', String(state.garage[index] === vehicle));
   }
   const next = `/coast-${vehicleKind(vehicle)}.webp`;
